@@ -1,0 +1,21 @@
+# Go build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test files
+*_test.go
+
+# Output directory
+/bin/
+/obj/
+
+# IDE
+.vscode/
+.idea/
+
+# Git
+.git/
+.gitignore
