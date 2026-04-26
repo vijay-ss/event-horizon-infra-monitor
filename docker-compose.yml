@@ -1,0 +1,75 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: event-horizon-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - event-horizon
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: event-horizon-chromadb
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma_data:/chroma/chroma
+    networks:
+      - event-horizon
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ANONYMIZED_TELEMETRY=FALSE
+
+  scout:
+    build:
+      context: ./scout
+      dockerfile: Dockerfile
+    container_name: event-horizon-scout
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - event-horizon
+    volumes:
+      - ./reports:/app/reports
+    environment:
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - REDIS_QUEUE=${REDIS_QUEUE:-scout:failures}
+      - POLL_INTERVAL=${POLL_INTERVAL:-30s}
+
+  brain:
+    build:
+      context: ./brain
+      dockerfile: Dockerfile
+    container_name: event-horizon-brain
+    depends_on:
+      redis:
+        condition: service_healthy
+      chromadb:
+        condition: service_started
+    networks:
+      - event-horizon
+    volumes:
+      - ./reports:/app/reports
+    environment:
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - REDIS_QUEUE=${REDIS_QUEUE:-scout:failures}
+      - CHROMA_URL=${CHROMA_URL:-http://chromadb:8000}
+      - CHROMA_COLLECTION=${CHROMA_COLLECTION:-devops-docs}
+      - OLLAMA_URL=${OLLAMA_URL}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen2.5-coder:7b}
+      - REPORTS_DIR=${REPORTS_DIR:-/app/reports}
+
+volumes:
+  chroma_data:
+
+networks:
+  event-horizon:
+    driver: bridge
